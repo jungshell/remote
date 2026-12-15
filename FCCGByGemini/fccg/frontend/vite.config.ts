@@ -6,11 +6,13 @@ const buildStamp =
   process.env.VITE_BUILD_STAMP ||
   new Date().toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   define: {
     __BUILD_STAMP__: JSON.stringify(buildStamp),
   },
   plugins: [react()],
+  // 배포 빌드에서만 console.log/info/debug 제거 (warn/error는 유지)
+  esbuild: command === 'build' ? { pure: ['console.log', 'console.info', 'console.debug'] } : undefined,
   server: {
     proxy: {
       '/api': 'http://localhost:4000',
@@ -45,15 +47,8 @@ export default defineConfig({
     target: 'es2015',
     cssCodeSplit: true,
     reportCompressedSize: true,
-    // 성능 최적화: 압축 레벨 증가
-    terserOptions: {
-      compress: {
-        drop_console: false, // 개발 중에는 console 유지
-        drop_debugger: true
-      }
-    }
   },
   optimizeDeps: {
     include: ['react', 'react-dom', '@chakra-ui/react', 'react-router-dom', 'zustand']
   }
-})
+}))

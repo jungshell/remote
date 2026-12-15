@@ -68,23 +68,26 @@ export function getWeekFriday(weekMonday: Date): Date {
   return friday;
 }
 
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
 /**
- * 세션 대상 주(weekStartDate=월요일) 기준 마감시각: 직전 일요일 23:59:59.999
+ * 세션 대상 주(weekStartDate=월요일) 기준 마감시각: 직전 일요일 23:59:59.999 KST (실제 시각)
+ * weekMonday의 연·월·일만 사용하므로 서버 시간대(UTC/KST)와 무관하다.
+ * 예: 2026-12-21(월) → 2026-12-20T14:59:59.999Z
  */
 export function getVoteSessionSundayDeadline(weekMonday: Date): Date {
-  const deadline = new Date(weekMonday);
-  deadline.setDate(weekMonday.getDate() - 1);
-  deadline.setHours(23, 59, 59, 999);
-  return deadline;
+  const kstMondayMidnight = Date.UTC(weekMonday.getFullYear(), weekMonday.getMonth(), weekMonday.getDate()) - KST_OFFSET_MS;
+  return new Date(kstMondayMidnight - 1);
 }
 
 /**
- * 세션이 만료되었는지 확인
+ * 세션이 만료되었는지 확인 (endTime은 실제 시각이므로 실제 현재 시각과 비교)
+ * 이전 방식으로 저장된 세션(endTime이 9시간 늦음)은 deactivateExpiredSessions의
+ * weekStartDate 기준 마감이 월요일 00:00 KST에 닫아 준다.
  */
-export function isSessionExpired(session: { weekStartDate: Date; endTime?: Date }): boolean {
-  const koreaTime = getKoreaTime();
+export function isSessionExpired(session: { weekStartDate: Date; endTime?: Date }, now = new Date()): boolean {
   const weekEnd = session.endTime || getWeekFriday(new Date(session.weekStartDate));
-  return weekEnd < koreaTime;
+  return new Date(weekEnd) < now;
 }
 
 /**

@@ -53,3 +53,18 @@ describe('aggregateVotesByWeekday', () => {
     expect(counts).toMatchObject({ MON: 0, TUE: 1, WED: 0, THU: 1, FRI: 0 });
   });
 });
+
+describe('vote session deadline (KST 일요일 23:59)', () => {
+  const { getVoteSessionSundayDeadline, isSessionExpired } = require('../dist/utils/voteUtils');
+
+  test('대상 주 월요일 → 직전 일요일 23:59:59.999 KST 실제 시각', () => {
+    const monday = new Date(2026, 11, 21); // 서버 로컬 기준 12/21 00:00
+    expect(getVoteSessionSundayDeadline(monday).toISOString()).toBe('2026-12-20T14:59:59.999Z');
+  });
+
+  test('일요일 23:59 KST까지 열려 있고 월요일 00:00 KST부터 만료', () => {
+    const session = { weekStartDate: new Date('2026-12-21T00:00:00Z'), endTime: new Date('2026-12-20T14:59:59.999Z') };
+    expect(isSessionExpired(session, new Date('2026-12-20T14:59:00Z'))).toBe(false); // 일 23:59 KST
+    expect(isSessionExpired(session, new Date('2026-12-20T15:00:00Z'))).toBe(true);  // 월 00:00 KST
+  });
+});
