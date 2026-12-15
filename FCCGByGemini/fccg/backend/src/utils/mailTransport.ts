@@ -23,6 +23,10 @@ type GmailAccessTokenCache = {
   expiresAt: number;
 };
 
+// 발송 1건이 수 분씩 멈추지 않도록 외부 호출마다 상한을 둔다.
+// (Node fetch 기본값은 응답 헤더 대기 300초, nodemailer 기본 소켓 대기는 10분)
+const HTTP_TIMEOUT_MS = 20_000;
+
 let gmailAccessTokenCache: GmailAccessTokenCache | null = null;
 let smtpTransporter: ReturnType<typeof nodemailer.createTransport> | null = null;
 
@@ -141,6 +145,7 @@ async function getGmailAccessToken() {
   const response = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
     body: new URLSearchParams({
       client_id: process.env.GMAIL_CLIENT_ID || '',
       client_secret: process.env.GMAIL_CLIENT_SECRET || '',
@@ -177,7 +182,8 @@ async function sendViaGmailApi(message: MailMessage) {
       Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify({ raw: buildGmailRawMessage(message) })
+    body: JSON.stringify({ raw: buildGmailRawMessage(message) }),
+    signal: AbortSignal.timeout(HTTP_TIMEOUT_MS)
   });
 
   const result = await response.json() as {
@@ -196,6 +202,9 @@ function getSmtpTransporter() {
   if (!smtpTransporter) {
     smtpTransporter = nodemailer.createTransport({
       service: 'gmail',
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
       auth: {
         user: process.env.GMAIL_USER,
         pass: process.env.GMAIL_APP_PASSWORD || process.env.GMAIL_PASS

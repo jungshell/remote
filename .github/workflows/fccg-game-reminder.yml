@@ -28,9 +28,18 @@ jobs:
   trigger:
     name: Wake Render and run game reminder
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
 
     steps:
+      # Render 무료 플랜 콜드스타트(1~3분)를 발송 요청과 분리한다.
+      - name: Wake Render
+        env:
+          BACKEND_URL: ${{ secrets.RENDER_BACKEND_URL }}
+        run: |
+          curl --fail --silent --show-error \
+            --retry 8 --retry-all-errors --retry-delay 15 --max-time 90 \
+            "${BACKEND_URL%/}/health"
+
       - name: Call protected reminder endpoint
         env:
           BACKEND_URL: ${{ secrets.RENDER_BACKEND_URL }}
@@ -58,10 +67,10 @@ jobs:
             --silent \
             --show-error \
             --location \
-            --retry 4 \
+            --retry 1 \
             --retry-all-errors \
-            --retry-delay 20 \
-            --max-time 240 \
+            --retry-delay 30 \
+            --max-time 600 \
             --request POST \
             "${BACKEND_URL%/}/api/cron/game-reminder" \
             --header "Authorization: Bearer $CRON_SECRET" \

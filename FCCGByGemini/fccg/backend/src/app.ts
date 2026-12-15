@@ -22,6 +22,7 @@ import {
   type WeekdayKey
 } from './utils/voteUtils';
 import { getMailConfigurationStatus, sendMail } from './utils/mailTransport';
+import { claimDelivery } from './utils/notificationDelivery';
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -1387,32 +1388,15 @@ async function sendAutoGameReminderEmails(options: GameReminderRunOptions = {}) 
 
     for (const recipient of recipients) {
       const deliveryKey = `GAME_REMINDER:${reminderType}:GAME:${game.id}:USER:${recipient.id}`;
-      // TODO: findUnique→upsert 대신 create+P2002 catch로 교체하면 나노초 동시 호출도 완전 안전
-      const previous = await prisma.notificationDelivery.findUnique({
-        where: { deliveryKey },
-        select: { status: true }
+      const claimed = await claimDelivery(prisma, deliveryKey, {
+        type: `GAME_REMINDER_${reminderType}`,
+        recipientId: recipient.id,
+        recipientEmail: recipient.email
       });
-
-      if (previous?.status === 'SENT' || previous?.status === 'PENDING') {
+      if (!claimed) {
         alreadySentCount++;
         continue;
       }
-
-      await prisma.notificationDelivery.upsert({
-        where: { deliveryKey },
-        create: {
-          deliveryKey,
-          type: `GAME_REMINDER_${reminderType}`,
-          status: 'PENDING',
-          recipientId: recipient.id,
-          recipientEmail: recipient.email
-        },
-        update: {
-          status: 'PENDING',
-          recipientEmail: recipient.email,
-          error: null
-        }
-      });
 
       try {
         const mailResult = await sendMail({
@@ -1587,30 +1571,15 @@ async function sendAutomaticVoteReminderEmails(options: VoteReminderRunOptions =
 
   for (const recipient of recipients) {
     const deliveryKey = `VOTE_REMINDER:${activeSession.id}:USER:${recipient.id}:DATE:${getKstDateKey(new Date())}`;
-    // TODO: findUnique→upsert 대신 create+P2002 catch로 교체하면 나노초 동시 호출도 완전 안전
-    const previous = await prisma.notificationDelivery.findUnique({
-      where: { deliveryKey },
-      select: { status: true }
+    const claimed = await claimDelivery(prisma, deliveryKey, {
+      type: 'VOTE_REMINDER',
+      recipientId: recipient.id,
+      recipientEmail: recipient.email
     });
-
-    if (previous?.status === 'SENT' || previous?.status === 'PENDING') {
+    if (!claimed) {
       alreadySentCount++;
       continue;
     }
-
-    await prisma.notificationDelivery.upsert({
-      where: { deliveryKey },
-      create: {
-        deliveryKey,
-        type: 'VOTE_REMINDER',
-        status: 'PENDING',
-        recipientId: recipient.id
-      },
-      update: {
-        status: 'PENDING',
-        error: null
-      }
-    });
 
     const safeName = escapeEmailHtml(recipient.name);
     const text = [
